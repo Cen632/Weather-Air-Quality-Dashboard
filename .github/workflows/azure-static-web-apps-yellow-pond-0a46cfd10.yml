@@ -4,21 +4,50 @@ on:
   push:
     branches:
       - main
+  # 定時更新。cron 使用 UTC（臺灣 = UTC+8）：每 3 小時的第 17 分，避開整點壅塞
+  schedule:
+    - cron: "17 */3 * * *"
+  # 手動觸發，可勾選「故意失敗」來展示失敗通知
+  workflow_dispatch:
+    inputs:
+      simulate_failure:
+        description: "故意失敗（展示用：使用錯誤的金鑰抓資料）"
+        type: boolean
+        default: false
+  # PR 不再建立預覽環境（免費方案上限 3 個）；只保留關閉時的清理
   pull_request:
-    types: [opened, synchronize, reopened, closed]
+    types: [closed]
     branches:
       - main
 
 jobs:
   build_and_deploy_job:
-    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action != 'closed')
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     name: Build and Deploy Job
+    permissions:
+      contents: read
+    # 一次只跑一個部署，避免排程與 push 同時上傳
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
-          submodules: true
-          lfs: false
+          python-version: "3.12"
+
+      # 抓到的資料只用於這次部署，不 commit 回 main
+      - name: Fetch latest data
+        env:
+          CWA_API_KEY: ${{ inputs.simulate_failure && 'invalid-key' || secrets.CWA_API_KEY }}
+          MOENV_API_KEY: ${{ secrets.MOENV_API_KEY }}
+        run: python scripts/fetch_data.py
+
+      # 資料沒通過測試就停在這裡，網站維持上一次成功的內容
+      - name: Validate data
+        run: python -m unittest discover -s tests -v
+
       - name: Build And Deploy
         id: builddeploy
         uses: Azure/static-web-apps-deploy@v1
@@ -32,6 +61,37 @@ jobs:
           api_location: "" # Api source code path - optional
           output_location: "." # Built app content directory - optional
           ###### End of Repository/Build Configurations ######
+
+  notify_failure_job:
+    needs: build_and_deploy_job
+    if: failure()
+    runs-on: ubuntu-latest
+    name: Notify Failure Job
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update failure issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          LABEL="data-update-failure"
+          gh label create "$LABEL" --color d73a4a --description "資料更新或部署失敗" --force
+
+          BODY="資料更新或部署失敗，網站維持上一次成功的內容。
+
+          - 時間：$(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M')（臺灣時間）
+          - 觸發方式：$EVENT
+          - 執行紀錄：$RUN_URL"
+
+          NUMBER=$(gh issue list --label "$LABEL" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$NUMBER" ]; then
+            gh issue comment "$NUMBER" --body "$BODY"
+          else
+            gh issue create --title "[自動通知] 資料更新或部署失敗" --label "$LABEL" --body "$BODY"
+          fi
 
   close_pull_request_job:
     if: github.event_name == 'pull_request' && github.event.action == 'closed'
