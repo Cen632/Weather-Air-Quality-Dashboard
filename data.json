@@ -3,7 +3,7 @@
   "counties": [
     {
       "name": "南投縣",
-      "rain_prob": 150,
+      "rain_prob": 10,
       "min_temp": 24,
       "max_temp": 27,
       "aqi": 42
