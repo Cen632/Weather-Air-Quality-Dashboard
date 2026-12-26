@@ -1,0 +1,24 @@
+name: Tests
+
+# 每次開 PR、或 PR 有新 push，就自動跑測試
+on:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+# 最小權限：只需要讀取程式碼
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run tests
+        run: python -m unittest discover -s tests -v
