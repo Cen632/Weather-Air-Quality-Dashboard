@@ -4,9 +4,275 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>天氣與空氣品質儀表板</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --surface-page: #f5f5f5;
+      --surface-1: #ffffff;
+      --text-primary: #191919;
+      --text-secondary: #666666;
+      --grid: #e4e4e4;
+      --track: #efefef;
+      --series-rain: #257de0;   /* 類別色 1：藍 */
+      --series-temp: #f47230;   /* 類別色 2：橙 */
+      --aqi-good: #0aac23;      /* 狀態色：良好 */
+      --aqi-moderate: #fbb315;  /* 狀態色：普通 */
+      --aqi-serious: #f18a59;   /* 狀態色：對敏感族群不健康 */
+      --aqi-critical: #dc3c3d;  /* 狀態色：不健康以上 */
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        color-scheme: dark;
+        --surface-page: #0f0f0f;
+        --surface-1: #191919;
+        --text-primary: #efefef;
+        --text-secondary: #9c9c9c;
+        --grid: #2c2c2c;
+        --track: #262626;
+        --series-rain: #338ced;
+        --series-temp: #e76624;
+      }
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--surface-page);
+      color: var(--text-primary);
+      font-family: system-ui, -apple-system, "PingFang TC", "Noto Sans TC",
+                   "Microsoft JhengHei", sans-serif;
+      line-height: 1.5;
+    }
+    header, main { max-width: 780px; margin: 0 auto; padding: 0 16px; }
+    header { padding-top: 24px; }
+    h1 { margin: 0; font-size: 1.6rem; }
+    .subtitle { margin: 4px 0 0; color: var(--text-secondary); font-size: .95rem; }
+
+    #status { margin: 16px 0; padding: 12px 16px; border-radius: 8px;
+              background: var(--surface-1); color: var(--text-secondary); }
+    #status.error { color: var(--text-primary); border-left: 4px solid var(--aqi-critical); }
+    #status[hidden] { display: none; }
+
+    .card { background: var(--surface-1); border-radius: 12px;
+            padding: 20px 20px 16px; margin: 16px 0; }
+    .card h2 { margin: 0; font-size: 1.1rem; }
+    .card .hint { margin: 2px 0 14px; color: var(--text-secondary); font-size: .85rem; }
+
+    /* ---- 橫向長條：名稱 | 長條 | 數值 ---- */
+    .rows { list-style: none; margin: 0; padding: 0; }
+    .row { display: grid; grid-template-columns: 5.2rem 1fr 9.5rem;
+           align-items: center; gap: 10px; padding: 3px 0; border-radius: 6px; }
+    .row:hover, .row:focus-visible { background: var(--track); outline: none; }
+    .row .name { font-size: .9rem; white-space: nowrap; }
+    .row .val { font-size: .85rem; color: var(--text-primary);
+                font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+    .track { position: relative; height: 14px; border-radius: 4px;
+             background:
+               linear-gradient(to right, var(--grid) 1px, transparent 1px) 0 0 / 50% 100%;
+             border-right: 1px solid var(--grid);
+           }
+    .bar { position: absolute; top: 2px; height: 10px; border-radius: 0 4px 4px 0; }
+    .bar.range { border-radius: 4px; }
+
+    .axis { display: grid; grid-template-columns: 5.2rem 1fr 9.5rem; gap: 10px;
+            margin-top: 4px; font-size: .75rem; color: var(--text-secondary); }
+    .axis .ticks { display: flex; justify-content: space-between; }
+
+    .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 0 12px;
+              padding: 0; list-style: none; font-size: .8rem; color: var(--text-secondary); }
+    .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px;
+                margin-right: 6px; vertical-align: -1px; }
+
+    details { margin-top: 12px; font-size: .85rem; color: var(--text-secondary); }
+    summary { cursor: pointer; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; color: var(--text-primary); }
+    th, td { padding: 4px 8px; text-align: right; border-bottom: 1px solid var(--grid); }
+    th:first-child, td:first-child { text-align: left; }
+
+    #tooltip { position: fixed; z-index: 10; pointer-events: none; padding: 6px 10px;
+               border-radius: 6px; font-size: .8rem; background: var(--text-primary);
+               color: var(--surface-1); max-width: 240px; }
+    #tooltip[hidden] { display: none; }
+
+    footer { max-width: 780px; margin: 0 auto; padding: 8px 16px 32px;
+             color: var(--text-secondary); font-size: .8rem; }
+
+    @media (max-width: 520px) {
+      .card { padding: 16px 12px 12px; }
+      .row, .axis { grid-template-columns: 4.6rem 1fr 7.6rem; gap: 6px; }
+      .row .name, .row .val { font-size: .8rem; }
+    }
+  </style>
 </head>
 <body>
-  <h1>天氣與空氣品質儀表板</h1>
-  <p>Weather &amp; Air Quality Dashboard — 建置中</p>
+  <header>
+    <h1>天氣與空氣品質儀表板</h1>
+    <p class="subtitle">各縣市降雨機率、氣溫與空氣品質（資料來源：中央氣象署、環境部）</p>
+  </header>
+
+  <main>
+    <div id="status" role="status">資料載入中…</div>
+    <section class="card" id="rain-card" aria-labelledby="rain-title" hidden>
+      <h2 id="rain-title">降雨機率</h2>
+      <p class="hint">未來 12 小時，由高到低排列</p>
+      <ul class="rows" id="rain-rows"></ul>
+      <div class="axis"><span></span><div class="ticks"><span>0%</span><span>50%</span><span>100%</span></div><span></span></div>
+      <details><summary>檢視表格</summary><div id="rain-table"></div></details>
+    </section>
+
+    <section class="card" id="temp-card" aria-labelledby="temp-title" hidden>
+      <h2 id="temp-title">氣溫</h2>
+      <p class="hint">長條為最低溫到最高溫的範圍，依最高溫由高到低排列</p>
+      <ul class="rows" id="temp-rows"></ul>
+      <div class="axis"><span></span><div class="ticks" id="temp-ticks"></div><span></span></div>
+      <details><summary>檢視表格</summary><div id="temp-table"></div></details>
+    </section>
+
+    <section class="card" id="aqi-card" aria-labelledby="aqi-title" hidden>
+      <h2 id="aqi-title">空氣品質指標（AQI）</h2>
+      <p class="hint">縣市內各測站平均，由高到低排列；顏色與文字皆表示等級</p>
+      <ul class="legend" id="aqi-legend"></ul>
+      <ul class="rows" id="aqi-rows"></ul>
+      <div class="axis"><span></span><div class="ticks"><span>0</span><span>100</span><span>200</span></div><span></span></div>
+      <details><summary>檢視表格</summary><div id="aqi-table"></div></details>
+    </section>
+  </main>
+
+  <footer id="footer"></footer>
+  <div id="tooltip" role="tooltip" hidden></div>
+
+  <script>
+    // AQI 等級（環境部分級）。顏色只是輔助，每列都會寫出等級文字。
+    const AQI_LEVELS = [
+      { max: 50,  label: "良好",             short: "良好",   color: "var(--aqi-good)" },
+      { max: 100, label: "普通",             short: "普通",   color: "var(--aqi-moderate)" },
+      { max: 150, label: "對敏感族群不健康", short: "敏感族群", color: "var(--aqi-serious)" },
+      { max: Infinity, label: "不健康以上",  short: "不健康", color: "var(--aqi-critical)" },
+    ];
+    const aqiLevel = (v) => AQI_LEVELS.find((l) => v <= l.max);
+
+    const $ = (id) => document.getElementById(id);
+    const tooltip = $("tooltip");
+
+    function el(tag, props = {}, children = []) {
+      const node = document.createElement(tag);
+      Object.assign(node, props);           // 一律用 textContent，不用 innerHTML
+      children.forEach((c) => node.append(c));
+      return node;
+    }
+
+    function showTip(text, evt, target) {
+      tooltip.textContent = text;
+      tooltip.hidden = false;
+      const r = target.getBoundingClientRect();
+      const x = evt && evt.clientX ? evt.clientX : r.left + r.width / 2;
+      tooltip.style.left = Math.min(x + 12, window.innerWidth - 250) + "px";
+      tooltip.style.top = r.bottom + 6 + "px";
+    }
+    const hideTip = () => { tooltip.hidden = true; };
+
+    function makeRow({ name, valueText, tipText, barStyle, isRange }) {
+      const bar = el("div", { className: "bar" + (isRange ? " range" : "") });
+      Object.assign(bar.style, barStyle);
+      const li = el("li", { className: "row", tabIndex: 0 }, [
+        el("span", { className: "name", textContent: name }),
+        el("div", { className: "track" }, [bar]),
+        el("span", { className: "val", textContent: valueText }),
+      ]);
+      li.setAttribute("aria-label", tipText);
+      li.addEventListener("mousemove", (e) => showTip(tipText, e, li));
+      li.addEventListener("focus", () => showTip(tipText, null, li));
+      li.addEventListener("mouseleave", hideTip);
+      li.addEventListener("blur", hideTip);
+      return li;
+    }
+
+    function makeTable(headers, rows) {
+      const head = el("tr", {}, headers.map((h) => el("th", { textContent: h })));
+      const body = rows.map((r) => el("tr", {}, r.map((c) => el("td", { textContent: String(c) }))));
+      return el("table", {}, [el("thead", {}, [head]), el("tbody", {}, body)]);
+    }
+
+    function renderRain(counties) {
+      const list = [...counties].sort((a, b) => b.rain_prob - a.rain_prob);
+      $("rain-rows").replaceChildren(...list.map((c) => makeRow({
+        name: c.name,
+        valueText: c.rain_prob + "%",
+        tipText: `${c.name}：降雨機率 ${c.rain_prob}%`,
+        barStyle: { left: 0, width: c.rain_prob + "%", background: "var(--series-rain)" },
+      })));
+      $("rain-table").replaceChildren(makeTable(["縣市", "降雨機率 (%)"], list.map((c) => [c.name, c.rain_prob])));
+    }
+
+    function renderTemp(counties) {
+      const lo = Math.floor(Math.min(...counties.map((c) => c.min_temp)) / 5) * 5;
+      const hi = Math.ceil(Math.max(...counties.map((c) => c.max_temp)) / 5) * 5;
+      const span = hi - lo || 1;
+      const pos = (t) => ((t - lo) / span) * 100;
+      const list = [...counties].sort((a, b) => b.max_temp - a.max_temp || b.min_temp - a.min_temp);
+      $("temp-rows").replaceChildren(...list.map((c) => makeRow({
+        name: c.name,
+        valueText: `${c.min_temp}–${c.max_temp}°C`,
+        tipText: `${c.name}：最低 ${c.min_temp}°C，最高 ${c.max_temp}°C`,
+        isRange: true,
+        barStyle: {
+          left: pos(c.min_temp) + "%",
+          width: Math.max(pos(c.max_temp) - pos(c.min_temp), 1.5) + "%",
+          background: "var(--series-temp)",
+        },
+      })));
+      const ticks = [lo, Math.round((lo + hi) / 2), hi];
+      $("temp-ticks").replaceChildren(...ticks.map((t) => el("span", { textContent: t + "°C" })));
+      $("temp-table").replaceChildren(makeTable(["縣市", "最低溫 (°C)", "最高溫 (°C)"], list.map((c) => [c.name, c.min_temp, c.max_temp])));
+    }
+
+    function renderAqi(counties) {
+      const list = [...counties].sort((a, b) => b.aqi - a.aqi);
+      const AXIS_MAX = 200;
+      $("aqi-legend").replaceChildren(...AQI_LEVELS.map((l) => {
+        const swatch = el("i");
+        swatch.style.background = l.color;
+        return el("li", {}, [swatch, l.label]);
+      }));
+      $("aqi-rows").replaceChildren(...list.map((c) => {
+        const lv = aqiLevel(c.aqi);
+        return makeRow({
+          name: c.name,
+          valueText: `${c.aqi} ${lv.short}`,
+          tipText: `${c.name}：AQI ${c.aqi}（${lv.label}）`,
+          barStyle: { left: 0, width: Math.min(c.aqi / AXIS_MAX, 1) * 100 + "%", background: lv.color },
+        });
+      }));
+      $("aqi-table").replaceChildren(makeTable(["縣市", "AQI", "等級"], list.map((c) => [c.name, c.aqi, aqiLevel(c.aqi).label])));
+    }
+
+    function fail(message) {
+      const s = $("status");
+      s.hidden = false;
+      s.className = "error";
+      s.textContent = message;
+    }
+
+    async function main() {
+      let data;
+      try {
+        const res = await fetch("data.json", { cache: "no-store" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        data = await res.json();
+      } catch (e) {
+        return fail("資料載入失敗，請稍後再試。");
+      }
+      if (!data || !Array.isArray(data.counties) || data.counties.length === 0) {
+        return fail("資料格式不正確或沒有內容。");
+      }
+      renderRain(data.counties);
+      renderTemp(data.counties);
+      renderAqi(data.counties);
+      ["rain-card", "temp-card", "aqi-card"].forEach((id) => { $(id).hidden = false; });
+      $("status").hidden = true;
+      $("footer").textContent = `共 ${data.counties.length} 個縣市`;
+    }
+    main();
+  </script>
 </body>
 </html>
