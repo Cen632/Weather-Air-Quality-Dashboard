@@ -1,0 +1,159 @@
+{
+  "updated_at": "2026-12-24T13:02:21+08:00",
+  "counties": [
+    {
+      "name": "南投縣",
+      "rain_prob": 10,
+      "min_temp": 24,
+      "max_temp": 27,
+      "aqi": 42
+    },
+    {
+      "name": "嘉義市",
+      "rain_prob": 10,
+      "min_temp": 24,
+      "max_temp": 28,
+      "aqi": 76
+    },
+    {
+      "name": "嘉義縣",
+      "rain_prob": 10,
+      "min_temp": 24,
+      "max_temp": 27,
+      "aqi": 39
+    },
+    {
+      "name": "基隆市",
+      "rain_prob": 10,
+      "min_temp": 21,
+      "max_temp": 23,
+      "aqi": 23
+    },
+    {
+      "name": "宜蘭縣",
+      "rain_prob": 20,
+      "min_temp": 21,
+      "max_temp": 24,
+      "aqi": 24
+    },
+    {
+      "name": "屏東縣",
+      "rain_prob": 10,
+      "min_temp": 25,
+      "max_temp": 28,
+      "aqi": 63
+    },
+    {
+      "name": "彰化縣",
+      "rain_prob": 10,
+      "min_temp": 23,
+      "max_temp": 26,
+      "aqi": 47
+    },
+    {
+      "name": "新北市",
+      "rain_prob": 10,
+      "min_temp": 22,
+      "max_temp": 26,
+      "aqi": 31
+    },
+    {
+      "name": "新竹市",
+      "rain_prob": 10,
+      "min_temp": 21,
+      "max_temp": 25,
+      "aqi": 26
+    },
+    {
+      "name": "新竹縣",
+      "rain_prob": 10,
+      "min_temp": 21,
+      "max_temp": 26,
+      "aqi": 23
+    },
+    {
+      "name": "桃園市",
+      "rain_prob": 10,
+      "min_temp": 22,
+      "max_temp": 27,
+      "aqi": 31
+    },
+    {
+      "name": "澎湖縣",
+      "rain_prob": 10,
+      "min_temp": 21,
+      "max_temp": 22,
+      "aqi": 65
+    },
+    {
+      "name": "臺中市",
+      "rain_prob": 10,
+      "min_temp": 24,
+      "max_temp": 27,
+      "aqi": 52
+    },
+    {
+      "name": "臺北市",
+      "rain_prob": 10,
+      "min_temp": 22,
+      "max_temp": 26,
+      "aqi": 32
+    },
+    {
+      "name": "臺南市",
+      "rain_prob": 10,
+      "min_temp": 23,
+      "max_temp": 26,
+      "aqi": 72
+    },
+    {
+      "name": "臺東縣",
+      "rain_prob": 10,
+      "min_temp": 23,
+      "max_temp": 26,
+      "aqi": 21
+    },
+    {
+      "name": "花蓮縣",
+      "rain_prob": 10,
+      "min_temp": 22,
+      "max_temp": 24,
+      "aqi": 21
+    },
+    {
+      "name": "苗栗縣",
+      "rain_prob": 10,
+      "min_temp": 22,
+      "max_temp": 25,
+      "aqi": 34
+    },
+    {
+      "name": "連江縣",
+      "rain_prob": 10,
+      "min_temp": 14,
+      "max_temp": 15,
+      "aqi": 81
+    },
+    {
+      "name": "金門縣",
+      "rain_prob": 10,
+      "min_temp": 18,
+      "max_temp": 22,
+      "aqi": 77
+    },
+    {
+      "name": "雲林縣",
+      "rain_prob": 10,
+      "min_temp": 24,
+      "max_temp": 27,
+      "aqi": 48
+    },
+    {
+      "name": "高雄市",
+      "rain_prob": 10,
+      "min_temp": 25,
+      "max_temp": 27,
+      "aqi": 96
+    }
+  ]
+}

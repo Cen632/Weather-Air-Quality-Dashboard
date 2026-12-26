@@ -1,0 +1,11 @@
+# 金鑰與本機設定，絕對不要進 Git
+.env
+.env.*
+*.key
+
+# Python 暫存
+__pycache__/
+*.pyc
+
+# macOS
+.DS_Store
