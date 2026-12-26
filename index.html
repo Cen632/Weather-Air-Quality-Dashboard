@@ -19,6 +19,13 @@
       --aqi-moderate: #fbb315;  /* 狀態色：普通 */
       --aqi-serious: #f18a59;   /* 狀態色：對敏感族群不健康 */
       --aqi-critical: #dc3c3d;  /* 狀態色：不健康以上 */
+      /* 地圖色階：單一色相，由淺到深 = 由低到高 */
+      --rain-1: #cce3fd; --rain-2: #84b9f3; --rain-3: #338ced; --rain-4: #1b64be; --rain-5: #0e3d7e;
+      --temp-1: color-mix(in oklab, #f47230 22%, #ffffff);
+      --temp-2: color-mix(in oklab, #f47230 42%, #ffffff);
+      --temp-3: color-mix(in oklab, #f47230 68%, #ffffff);
+      --temp-4: #f47230;
+      --temp-5: color-mix(in oklab, #f47230 70%, #000000);
     }
     @media (prefers-color-scheme: dark) {
       :root {
@@ -31,6 +38,12 @@
         --track: #262626;
         --series-rain: #338ced;
         --series-temp: #e76624;
+        --rain-1: #1757ac; --rain-2: #2370cd; --rain-3: #338ced; --rain-4: #6aabf1; --rain-5: #9dc8f7;
+        --temp-1: color-mix(in oklab, #e76624 38%, #191919);
+        --temp-2: color-mix(in oklab, #e76624 62%, #191919);
+        --temp-3: #e76624;
+        --temp-4: color-mix(in oklab, #e76624 72%, #ffffff);
+        --temp-5: color-mix(in oklab, #e76624 48%, #ffffff);
       }
     }
 
@@ -94,6 +107,36 @@
                color: var(--surface-1); max-width: 240px; }
     #tooltip[hidden] { display: none; }
 
+    /* ---- 地圖 ---- */
+    .map-head { display: flex; flex-wrap: wrap; align-items: center;
+                justify-content: space-between; gap: 8px 16px; margin-bottom: 8px; }
+    .layers { display: inline-flex; border: 1px solid var(--grid); border-radius: 8px; overflow: hidden; }
+    .layers button { font: inherit; font-size: .85rem; padding: 6px 14px; border: 0;
+                     background: transparent; color: var(--text-secondary); cursor: pointer; }
+    .layers button + button { border-left: 1px solid var(--grid); }
+    .layers button[aria-pressed="true"] { background: var(--text-primary); color: var(--surface-1); }
+    .layers button:focus-visible { outline: 2px solid var(--series-rain); outline-offset: -2px; }
+    .map-wrap { position: relative; }
+    #map { display: block; margin: 0 auto; height: min(72vh, 640px); max-width: 100%; }
+    .county path.land { stroke: var(--surface-1); stroke-width: 1; vector-effect: non-scaling-stroke; }
+    .county { cursor: pointer; outline: none; }
+    .county path.hit { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; }
+    #hl { fill: none; stroke: var(--text-primary); stroke-width: 2.5;
+          vector-effect: non-scaling-stroke; pointer-events: none; }
+    .map-legend { position: absolute; left: 0; bottom: 4%; margin: 0; padding: 8px 10px;
+                  list-style: none; font-size: .78rem; color: var(--text-secondary);
+                  background: color-mix(in oklab, var(--surface-1) 88%, transparent); border-radius: 8px; }
+    .map-legend li { display: flex; align-items: center; gap: 6px; }
+    .map-legend i { width: 14px; height: 10px; border-radius: 2px; }
+    .map-legend .title { color: var(--text-primary); font-weight: 600; margin-bottom: 2px; }
+    #map-msg { color: var(--text-secondary); padding: 24px 0; text-align: center; }
+    #map-msg[hidden] { display: none; }
+    @media (max-width: 600px) {
+      .map-legend { position: static; display: flex; flex-wrap: wrap; gap: 4px 12px;
+                    margin-top: 8px; padding: 0; background: none; }
+      .map-legend .title { width: 100%; }
+    }
+
     footer { max-width: 780px; margin: 0 auto; padding: 8px 16px 32px;
              color: var(--text-secondary); font-size: .8rem; }
 
@@ -112,6 +155,22 @@
 
   <main>
     <div id="status" role="status">資料載入中…</div>
+    <section class="card" id="map-card" aria-labelledby="map-title" hidden>
+      <div class="map-head">
+        <h2 id="map-title">全台地圖</h2>
+        <div class="layers" role="group" aria-label="切換地圖指標">
+          <button type="button" data-layer="temp" aria-pressed="true">氣溫</button>
+          <button type="button" data-layer="rain" aria-pressed="false">降雨機率</button>
+          <button type="button" data-layer="aqi" aria-pressed="false">AQI</button>
+        </div>
+      </div>
+      <p id="map-msg" hidden></p>
+      <div class="map-wrap" id="map-wrap">
+        <svg id="map" role="group" aria-label="臺灣各縣市地圖"></svg>
+        <ul class="map-legend" id="map-legend"></ul>
+      </div>
+    </section>
+
     <section class="card" id="rain-card" aria-labelledby="rain-title" hidden>
       <h2 id="rain-title">降雨機率</h2>
       <p class="hint">未來 12 小時，由高到低排列</p>
@@ -246,6 +305,135 @@
       $("aqi-table").replaceChildren(makeTable(["縣市", "AQI", "等級"], list.map((c) => [c.name, c.aqi, aqiLevel(c.aqi).label])));
     }
 
+    // ---------------- 地圖 ----------------
+    const SVG_NS = "http://www.w3.org/2000/svg";
+    const normalizeName = (n) => n.replace("台", "臺").replace("桃園縣", "桃園市");
+    const ISLANDS = new Set(["金門縣", "連江縣", "澎湖縣"]); // 面積很小，要加大點擊範圍
+
+    // 分級固定（不隨資料變動），這樣每天的顏色代表同樣的意思
+    const MAP_LAYERS = {
+      temp: {
+        title: "最高溫",
+        value: (c) => c.max_temp,
+        tip: (c) => `${c.name}：最高 ${c.max_temp}°C，最低 ${c.min_temp}°C`,
+        bins: [
+          { max: 15, label: "15°C 以下", color: "var(--temp-1)" },
+          { max: 20, label: "16–20°C", color: "var(--temp-2)" },
+          { max: 25, label: "21–25°C", color: "var(--temp-3)" },
+          { max: 29, label: "26–29°C", color: "var(--temp-4)" },
+          { max: Infinity, label: "30°C 以上", color: "var(--temp-5)" },
+        ],
+      },
+      rain: {
+        title: "降雨機率",
+        value: (c) => c.rain_prob,
+        tip: (c) => `${c.name}：降雨機率 ${c.rain_prob}%`,
+        bins: [
+          { max: 10, label: "10% 以下", color: "var(--rain-1)" },
+          { max: 30, label: "11–30%", color: "var(--rain-2)" },
+          { max: 50, label: "31–50%", color: "var(--rain-3)" },
+          { max: 70, label: "51–70%", color: "var(--rain-4)" },
+          { max: Infinity, label: "71% 以上", color: "var(--rain-5)" },
+        ],
+      },
+      aqi: {
+        title: "AQI",
+        value: (c) => c.aqi,
+        tip: (c) => `${c.name}：AQI ${c.aqi}（${aqiLevel(c.aqi).label}）`,
+        bins: [
+          { max: 50, label: "良好（0–50）", color: "var(--aqi-good)" },
+          { max: 100, label: "普通（51–100）", color: "var(--aqi-moderate)" },
+          { max: 150, label: "對敏感族群不健康", color: "var(--aqi-serious)" },
+          { max: Infinity, label: "不健康以上", color: "var(--aqi-critical)" },
+        ],
+      },
+    };
+
+    const mapState = { layer: "temp", nodes: new Map() };
+
+    function showMapTip(text, x, y) {
+      tooltip.textContent = text;
+      tooltip.hidden = false;
+      tooltip.style.left = Math.max(8, Math.min(x + 14, window.innerWidth - 250)) + "px";
+      tooltip.style.top = y + 14 + "px";
+    }
+
+    function setHighlight(name) {
+      const node = mapState.nodes.get(name);
+      $("hl").setAttribute("d", node ? node.d : "");
+    }
+
+    function applyLayer(key) {
+      mapState.layer = key;
+      const layer = MAP_LAYERS[key];
+      for (const node of mapState.nodes.values()) {
+        const c = node.county;
+        if (!c) {
+          node.land.style.fill = "var(--track)";
+          node.g.setAttribute("aria-label", node.name + "：無資料");
+          continue;
+        }
+        const bin = layer.bins.find((b) => layer.value(c) <= b.max);
+        node.land.style.fill = bin.color;
+        node.g.setAttribute("aria-label", layer.tip(c));
+      }
+      document.querySelectorAll(".layers button").forEach((b) =>
+        b.setAttribute("aria-pressed", String(b.dataset.layer === key)));
+      const swatches = layer.bins.map((b) => {
+        const i = el("i");
+        i.style.background = b.color;
+        return el("li", {}, [i, b.label]);
+      });
+      $("map-legend").replaceChildren(el("li", { className: "title", textContent: layer.title }), ...swatches);
+    }
+
+    function renderMap(mapData, counties) {
+      const byName = new Map(counties.map((c) => [c.name, c]));
+      const svg = $("map");
+      const [, , w, h] = mapData.viewBox;
+      svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+      svg.style.aspectRatio = `${w} / ${h}`;
+
+      const groups = mapData.features.map((f) => {
+        const name = normalizeName(f.name);
+        const county = byName.get(name);
+        const land = document.createElementNS(SVG_NS, "path");
+        land.setAttribute("d", f.d);
+        land.setAttribute("class", "land");
+        const g = document.createElementNS(SVG_NS, "g");
+        g.setAttribute("class", "county");
+        g.setAttribute("tabindex", "0");
+        g.setAttribute("role", "img");
+        g.append(land);
+        if (ISLANDS.has(name)) {
+          const hit = document.createElementNS(SVG_NS, "path");
+          hit.setAttribute("d", f.d);
+          hit.setAttribute("class", "hit");
+          g.append(hit);
+        }
+        const node = { name, g, land, d: f.d, county };
+        mapState.nodes.set(name, node);
+
+        const tipText = () => (node.county ? MAP_LAYERS[mapState.layer].tip(node.county) : name + "：無資料");
+        g.addEventListener("pointermove", (e) => { setHighlight(name); showMapTip(tipText(), e.clientX, e.clientY); });
+        g.addEventListener("pointerleave", () => { setHighlight(null); hideTip(); });
+        g.addEventListener("focus", () => {
+          setHighlight(name);
+          const r = g.getBoundingClientRect();
+          showMapTip(tipText(), r.left + r.width / 2, r.bottom);
+        });
+        g.addEventListener("blur", () => { setHighlight(null); hideTip(); });
+        return g;
+      });
+
+      const hl = document.createElementNS(SVG_NS, "path");
+      hl.setAttribute("id", "hl");
+      svg.replaceChildren(...groups, hl);
+      document.querySelectorAll(".layers button").forEach((b) =>
+        b.addEventListener("click", () => applyLayer(b.dataset.layer)));
+      applyLayer(mapState.layer);
+    }
+
     function fail(message) {
       const s = $("status");
       s.hidden = false;
@@ -253,24 +441,36 @@
       s.textContent = message;
     }
 
+    async function loadJson(url) {
+      const res = await fetch(url, { cache: "no-store" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      return res.json();
+    }
+
     async function main() {
-      let data;
-      try {
-        const res = await fetch("data.json", { cache: "no-store" });
-        if (!res.ok) throw new Error("HTTP " + res.status);
-        data = await res.json();
-      } catch (e) {
-        return fail("資料載入失敗，請稍後再試。");
-      }
+      const [dataResult, mapResult] = await Promise.allSettled([loadJson("data.json"), loadJson("map.json")]);
+      if (dataResult.status !== "fulfilled") return fail("資料載入失敗，請稍後再試。");
+      const data = dataResult.value;
       if (!data || !Array.isArray(data.counties) || data.counties.length === 0) {
         return fail("資料格式不正確或沒有內容。");
       }
+
+      // 地圖失敗時，仍顯示下方圖表，只在地圖區塊顯示提示
+      $("map-card").hidden = false;
+      if (mapResult.status === "fulfilled") {
+        renderMap(mapResult.value, data.counties);
+      } else {
+        $("map-wrap").hidden = true;
+        $("map-msg").hidden = false;
+        $("map-msg").textContent = "地圖載入失敗，請參考下方圖表。";
+      }
+
       renderRain(data.counties);
       renderTemp(data.counties);
       renderAqi(data.counties);
       ["rain-card", "temp-card", "aqi-card"].forEach((id) => { $(id).hidden = false; });
       $("status").hidden = true;
-      $("footer").textContent = `共 ${data.counties.length} 個縣市`;
+      $("footer").textContent = `共 ${data.counties.length} 個縣市；地圖邊界：g0v/twgeojson（CC0）`;
     }
     main();
   </script>
