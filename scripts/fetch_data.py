@@ -31,7 +31,9 @@ def http_get_json(url, params):
     """發出請求並回傳 JSON。錯誤訊息不含網址，避免金鑰出現在 log。"""
     full = url + "?" + urllib.parse.urlencode(params)
     try:
-        with urllib.request.urlopen(full, timeout=30) as resp:
+        # 環境部的 Cloudflare 會擋 Python 預設的 User-Agent（403 / 1010），需自行指定
+        req = urllib.request.Request(full, headers={"User-Agent": "weather-dashboard/1.0"})
+        with urllib.request.urlopen(req, timeout=30) as resp:
             return json.load(resp)
     except urllib.error.HTTPError as e:
         raise RuntimeError(f"HTTP {e.code} 來自 {url}") from None
